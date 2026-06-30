@@ -1,0 +1,86 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: checkout.flow.test.ts >> Item checkout >> Successful checkout @flow
+- Location: tests/checkout.flow.test.ts:12:5
+
+# Error details
+
+```
+Error: expect(locator).toContainText(expected) failed
+
+Locator: locator('h2.complete-header')
+Expected substring: "THANK YOU FOR YOUR ORDER"
+Received string:    "Thank you for your order!"
+Timeout: 3000ms
+
+Call log:
+  - Expect "toContainText" with timeout 3000ms
+  - waiting for locator('h2.complete-header')
+    10 × locator resolved to <h2 class="complete-header" data-test="complete-header">Thank you for your order!</h2>
+       - unexpected value "Thank you for your order!"
+
+```
+
+```yaml
+- heading "Thank you for your order!" [level=2]
+```
+
+# Test source
+
+```ts
+  1  | import { test, expect } from './test-setup.js';
+  2  | import { LoginPage } from '../app/saucelab/pages/loginPage.js';
+  3  | import { CartPage } from '../app/saucelab/pages/cartPage.js';
+  4  | import { CheckoutAddrPage } from '../app/saucelab/pages/checkout/checkoutAddressPage.js';
+  5  | import { CheckoutCompletePage } from '../app/saucelab/pages/checkout/checkoutCompletePage.js';
+  6  | import { CheckoutOverviewPage } from '../app/saucelab/pages/checkout/checkoutOverviewPage.js';
+  7  | import { ProductsPage } from '../app/saucelab/pages/productPage.js';
+  8  | 
+  9  | 
+  10 | test.describe('Item checkout', () => {
+  11 | 
+  12 |     test('Successful checkout @flow', async ({ page }) => {
+  13 |         const loginPage = new LoginPage(page);
+  14 |         await loginPage.goto();
+  15 |         await loginPage.login('standard_user', 'secret_sauce');
+  16 |         await expect(page).toHaveURL('https://www.saucedemo.com/inventory.html');
+  17 | 
+  18 |         const prodPage = new ProductsPage(page);
+  19 |         await prodPage.goto();
+  20 |         await prodPage.productsList.first().locator('div.pricebar >> text=Add to cart').click();
+  21 |         await prodPage.cartButton.click();
+  22 | 
+  23 |         const cartPage = new CartPage(page);
+  24 |         await expect(cartPage.cartItemsList.first().locator('div.inventory_item_name')).toContainText('Sauce Labs Backpack');
+  25 |         await cartPage.checkoutButton.click();
+  26 | 
+  27 |         // Checkout
+  28 |         const checkoutAddr = new CheckoutAddrPage(page);
+  29 |         await checkoutAddr.firstNameTextbox.fill('Tony');
+  30 |         await checkoutAddr.lastNameTextbox.fill('Stark');
+  31 |         await checkoutAddr.postcodeTextbox.fill('12345');
+  32 |         await checkoutAddr.continueButton.click();
+  33 | 
+  34 |         const checkoutOverview = new CheckoutOverviewPage(page);
+  35 |         await expect(checkoutOverview.cartItemsList.first().locator('div.inventory_item_name')).toContainText('Sauce Labs Backpack');
+  36 |         await expect(checkoutOverview.cartTotalSummary).toContainText('Total: $32.39');
+  37 |         await checkoutOverview.finishButton.click();
+  38 | 
+  39 |         // Confirmation order
+  40 |         const checkoutConfirm = new CheckoutCompletePage(page);
+> 41 |         await expect(checkoutConfirm.completeTitle).toContainText('THANK YOU FOR YOUR ORDER');
+     |                                                     ^ Error: expect(locator).toContainText(expected) failed
+  42 |         await expect(checkoutConfirm.completeMessage).toContainText('Your order has been dispatched, and will arrive just as fast as the pony can get there!');
+  43 |         await checkoutConfirm.backHomeButton.click();
+  44 |         await page.waitForURL('/inventory.html');
+  45 | 
+  46 |     });
+  47 | });
+  48 | 
+```

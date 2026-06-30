@@ -1,0 +1,155 @@
+# Instructions
+
+- Following Playwright test failed.
+- Explain why, be concise, respect Playwright best practices.
+- Provide a snippet of code with the fix, if possible.
+
+# Test info
+
+- Name: tests/simple-books.api.test.ts >> Simple Books API >> Authenticated order lifecycle: create, patch, delete
+- Location: tests/simple-books.api.test.ts:47:3
+
+# Error details
+
+```
+Error: expect(received).toBe(expected) // Object.is equality
+
+Expected: 200
+Received: 204
+```
+
+# Test source
+
+```ts
+  1   | import { test, expect } from '@playwright/test';
+  2   | 
+  3   | const API_BASE = 'https://simple-books-api.click';
+  4   | 
+  5   | const randomClient = () => {
+  6   |   const now = Date.now();
+  7   |   return {
+  8   |     clientName: `playwright-client-${now}`,
+  9   |     clientEmail: `playwright-${now}@example.com`,
+  10  |   };
+  11  | };
+  12  | 
+  13  | test.describe('Simple Books API', () => {
+  14  |   test('GET /status returns API health', async ({ request }) => {
+  15  |     const response = await request.get(`${API_BASE}/status`);
+  16  |     expect(response.status()).toBe(200);
+  17  |     const body = await response.json();
+  18  |     expect(body).toMatchObject({ status: 'OK' });
+  19  |   });
+  20  | 
+  21  |   test('GET /books returns book list and supports query params', async ({ request }) => {
+  22  |     const response = await request.get(`${API_BASE}/books?limit=5&type=fiction`);
+  23  |     expect(response.status()).toBe(200);
+  24  |     const books = await response.json();
+  25  |     expect(Array.isArray(books)).toBe(true);
+  26  |     expect(books.length).toBeGreaterThan(0);
+  27  |     expect(books.length).toBeLessThanOrEqual(5);
+  28  |     expect(books[0]).toHaveProperty('name');
+  29  |     expect(books[0]).toHaveProperty('isbn');
+  30  |     expect(books[0]).toHaveProperty('type', 'fiction');
+  31  |   });
+  32  | 
+  33  |   test('GET /books/:bookId returns single book details', async ({ request }) => {
+  34  |     const listResponse = await request.get(`${API_BASE}/books`);
+  35  |     expect(listResponse.status()).toBe(200);
+  36  |     const books = await listResponse.json();
+  37  |     expect(books.length).toBeGreaterThan(0);
+  38  | 
+  39  |     const firstBookId = books[0].id || books[0].bookId || books[0].isbn;
+  40  |     const singleResponse = await request.get(`${API_BASE}/books/${firstBookId}`);
+  41  |     expect(singleResponse.status()).toBe(200);
+  42  |     const book = await singleResponse.json();
+  43  |     expect(book).toHaveProperty('name');
+  44  |     expect(book).toHaveProperty('isbn');
+  45  |   });
+  46  | 
+  47  |   test('Authenticated order lifecycle: create, patch, delete', async ({ request }) => {
+  48  |     const client = randomClient();
+  49  |     const authResponse = await request.post(`${API_BASE}/api-clients/`, {
+  50  |       data: client,
+  51  |       headers: {
+  52  |         'Content-Type': 'application/json',
+  53  |       },
+  54  |     });
+  55  | 
+  56  |     expect(authResponse.status()).toBe(201);
+  57  |     const authBody = await authResponse.json();
+  58  |     expect(authBody).toHaveProperty('accessToken');
+  59  |     const token = authBody.accessToken;
+  60  | 
+  61  |     const booksResponse = await request.get(`${API_BASE}/books?limit=1`);
+  62  |     expect(booksResponse.status()).toBe(200);
+  63  |     const books = await booksResponse.json();
+  64  |     const bookId = books[0].id || books[0].bookId || books[0].isbn;
+  65  | 
+  66  |     const createOrder = await request.post(`${API_BASE}/orders`, {
+  67  |       data: {
+  68  |         bookId,
+  69  |         customerName: 'Playwright API User',
+  70  |       },
+  71  |       headers: {
+  72  |         Authorization: `Bearer ${token}`,
+  73  |         'Content-Type': 'application/json',
+  74  |       },
+  75  |     });
+  76  | 
+  77  |     expect(createOrder.status()).toBe(201);
+  78  |     const orderBody = await createOrder.json();
+  79  |     expect(orderBody).toHaveProperty('orderId');
+  80  |     const orderId = orderBody.orderId;
+  81  | 
+  82  |     const getOrder = await request.get(`${API_BASE}/orders/${orderId}`, {
+  83  |       headers: {
+  84  |         Authorization: `Bearer ${token}`,
+  85  |       },
+  86  |     });
+  87  |     expect(getOrder.status()).toBe(200);
+  88  |     const retrievedOrder = await getOrder.json();
+  89  |     expect(retrievedOrder).toHaveProperty('customerName', 'Playwright API User');
+  90  | 
+  91  |     const patchOrder = await request.patch(`${API_BASE}/orders/${orderId}`, {
+  92  |       data: { customerName: 'Playwright API User Updated' },
+  93  |       headers: {
+  94  |         Authorization: `Bearer ${token}`,
+  95  |         'Content-Type': 'application/json',
+  96  |       },
+  97  |     });
+> 98  |     expect(patchOrder.status()).toBe(200);
+      |                                 ^ Error: expect(received).toBe(expected) // Object.is equality
+  99  |     const patchedOrder = await patchOrder.json();
+  100 |     expect(patchedOrder).toHaveProperty('customerName', 'Playwright API User Updated');
+  101 | 
+  102 |     const deleteOrder = await request.delete(`${API_BASE}/orders/${orderId}`, {
+  103 |       headers: {
+  104 |         Authorization: `Bearer ${token}`,
+  105 |       },
+  106 |     });
+  107 |     expect(deleteOrder.status()).toBe(204);
+  108 | 
+  109 |     const getDeleted = await request.get(`${API_BASE}/orders/${orderId}`, {
+  110 |       headers: {
+  111 |         Authorization: `Bearer ${token}`,
+  112 |       },
+  113 |     });
+  114 |     expect(getDeleted.status()).toBe(404);
+  115 |   });
+  116 | 
+  117 |   test('POST /orders without auth fails with 401', async ({ request }) => {
+  118 |     const response = await request.post(`${API_BASE}/orders`, {
+  119 |       data: {
+  120 |         bookId: 1,
+  121 |         customerName: 'Unauthorized User',
+  122 |       },
+  123 |       headers: {
+  124 |         'Content-Type': 'application/json',
+  125 |       },
+  126 |     });
+  127 |     expect(response.status()).toBe(401);
+  128 |   });
+  129 | });
+  130 | 
+```
